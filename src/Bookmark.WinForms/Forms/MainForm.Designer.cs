@@ -30,13 +30,13 @@
         {
             menuStrip1 = new MenuStrip();
             arquivoToolStripMenuItem = new ToolStripMenuItem();
+            sairToolStripMenuItem = new ToolStripMenuItem();
             toolStrip1 = new ToolStrip();
             statusStrip1 = new StatusStrip();
             toolStripStatusLabel1 = new ToolStripStatusLabel();
             splitContainer1 = new SplitContainer();
             treeGroups = new TreeView();
             lvBookmark = new ListView();
-            sairToolStripMenuItem = new ToolStripMenuItem();
             menuStrip1.SuspendLayout();
             statusStrip1.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)splitContainer1).BeginInit();
@@ -61,6 +61,13 @@
             arquivoToolStripMenuItem.Name = "arquivoToolStripMenuItem";
             arquivoToolStripMenuItem.Size = new Size(91, 29);
             arquivoToolStripMenuItem.Text = "Arquivo";
+            // 
+            // sairToolStripMenuItem
+            // 
+            sairToolStripMenuItem.Name = "sairToolStripMenuItem";
+            sairToolStripMenuItem.Size = new Size(143, 34);
+            sairToolStripMenuItem.Text = "&Sair";
+            sairToolStripMenuItem.Click += sairToolStripMenuItem_Click;
             // 
             // toolStrip1
             // 
@@ -122,13 +129,7 @@
             lvBookmark.TabIndex = 0;
             lvBookmark.UseCompatibleStateImageBehavior = false;
             lvBookmark.SelectedIndexChanged += lvBookmark_SelectedIndexChanged;
-            // 
-            // sairToolStripMenuItem
-            // 
-            sairToolStripMenuItem.Name = "sairToolStripMenuItem";
-            sairToolStripMenuItem.Size = new Size(270, 34);
-            sairToolStripMenuItem.Text = "&Sair";
-            sairToolStripMenuItem.Click += sairToolStripMenuItem_Click;
+            lvBookmark.MouseClick += lvBookmark_MouseClick;
             // 
             // MainForm
             // 

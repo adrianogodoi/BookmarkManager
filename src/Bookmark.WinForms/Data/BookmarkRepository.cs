@@ -25,13 +25,15 @@ public class BookmarkRepository
     {
         await using var context = _contextFactory();
 
-        IQueryable<BookmarkModel> query = context.Bookmarks.AsNoTracking();
+        IQueryable<BookmarkModel> query = context.Bookmarks
+             .AsNoTracking()
+             .Include(b => b.Group);
 
         if (groupId.HasValue)
             query = query.Where(b => b.GroupId == groupId.Value);
 
         return await query
-            .OrderByDescending(b => b.UpdatedAt)
+            .OrderBy(b => b.Title)
             .ToListAsync();
     }
 

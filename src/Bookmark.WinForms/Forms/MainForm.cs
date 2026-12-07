@@ -3,6 +3,7 @@ using Bookmark.WinForms.Forms;
 using Bookmark.WinForms.Util;
 using BookmarkManager.WinForms.Domain;
 using BookmarkManager.WinForms.Services;
+using BookmarkManager.WinForms.Services.Import;
 
 namespace BookmarkManager.WinForms.Forms;
 
@@ -77,6 +78,8 @@ public partial class MainForm : Form
         lvBookmark.Columns.Clear();
         lvBookmark.Columns.Add("Título", 300);
         lvBookmark.Columns.Add("URL", 350);
+        lvBookmark.Columns.Add("Grupo", 150);
+        lvBookmark.Columns.Add("Creado em", 200);
         lvBookmark.Columns.Add("Atualizado em", 200);
     }
 
@@ -187,17 +190,26 @@ public partial class MainForm : Form
         var btnUpdate = CreateButton("\uE70F", "Editar", buttonSize, buttonColor);
         var btnDelete = CreateButton("\uE74D", "Excluir", buttonSize, buttonColor);
         var btnAtualizar = CreateButton("\uE72C", "Atualizar", buttonSize, buttonColor);
+        var btnImport = CreateButton("\uE896", "Importar", buttonSize, buttonColor);
+        var btnExport = CreateButton("\uE898", "Exportar", buttonSize, buttonColor);
 
         btnNewGroup.Click += btnAddGroup_Click;
         btnAddBookmark.Click += btnAddBookmark_Click;
         btnUpdate.Click += btnUpdate_Click;
         btnDelete.Click += btnDelete_Click;
+        btnImport.Click += btnImport_Click;
+        btnExport.Click += btnExport_Click;
         btnAtualizar.Click += async (_, _) => await CarregarGruposAsync();
 
         toolStrip1.Items.AddRange(new ToolStripItem[]
         {
-            btnNewGroup, btnAddBookmark, btnUpdate, btnDelete,
+            btnNewGroup,
+            btnAddBookmark,
+            btnUpdate,
+            btnDelete,
             new ToolStripSeparator(),
+            btnImport,
+            btnExport,
             btnAtualizar
         });
     }
@@ -231,8 +243,10 @@ public partial class MainForm : Form
     /// </summary>
     private async Task CarregarGruposAsync(int? selecionarId = null)
     {
+        string NodeTodos = "todos";
         var idParaSelecionar = selecionarId ?? _groupModelSelected?.Id;
         TreeNode? nodeParaSelecionar = null;
+        TreeNode? nodeTodos = null;
 
         try
         {
@@ -240,6 +254,16 @@ public partial class MainForm : Form
 
             treeGroups.BeginUpdate();
             treeGroups.Nodes.Clear();
+
+            // Nó "Todos": Tag nulo => lista todos os bookmarks
+            nodeTodos = new TreeNode("Todos")
+            {
+                Tag = null,
+                Name = NodeTodos,
+                ImageKey = "all",
+                SelectedImageKey = "all"
+            };
+            treeGroups.Nodes.Add(nodeTodos);
 
             foreach (var grupo in grupos.OrderBy(g => g.Sequence))
             {
@@ -267,14 +291,17 @@ public partial class MainForm : Form
             treeGroups.EndUpdate();
         }
 
-        if (nodeParaSelecionar is not null)
+        // Sem grupo para selecionar (ou ele foi excluído) => seleciona "Todos"
+        var alvo = nodeParaSelecionar ?? nodeTodos;
+
+        if (alvo is not null && treeGroups.SelectedNode != alvo)
         {
             // dispara o AfterSelect, que atualiza _groupModelSelected e carrega os bookmarks
-            treeGroups.SelectedNode = nodeParaSelecionar;
+            treeGroups.SelectedNode = alvo;
         }
         else
         {
-            _groupModelSelected = null;
+            _groupModelSelected = alvo?.Tag as GroupModel;
             await CarregarBookmarksAsync();
         }
     }
@@ -300,6 +327,8 @@ public partial class MainForm : Form
                 };
 
                 item.SubItems.Add(bm.Url);
+                item.SubItems.Add(bm.Group?.Name);
+                item.SubItems.Add(bm.CreatedAt.ToString("dd/MM/yyyy HH:mm"));
                 item.SubItems.Add(bm.UpdatedAt.ToString("dd/MM/yyyy HH:mm"));
 
                 lvBookmark.Items.Add(item);
@@ -352,6 +381,24 @@ public partial class MainForm : Form
 
     #endregion
 
+    private async void btnImport_Click(object? sender, EventArgs e)
+    {
+        using var form = new frmImportBookmark(_groupService, _bookmarkService);
+
+        if (form.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        await CarregarGruposAsync();
+    }
+
+    private async void btnExport_Click(object? sender, EventArgs e)
+    {
+        using var form = new frmExportBookmark(_groupService, _bookmarkService);
+
+        if (form.ShowDialog(this) != DialogResult.OK)
+            return;
+    }
+
     #region Editar
 
     private async void btnUpdate_Click(object? sender, EventArgs e)
@@ -394,7 +441,7 @@ public partial class MainForm : Form
 
         var bookmarkId = _bookmarkModelSelected.Id;
 
-        using var form = new frmEditBookmark(_bookmarkService, _bookmarkModelSelected);
+        using var form = new frmEditBookmark(_groupService, _bookmarkService, _bookmarkModelSelected);
 
         if (form.ShowDialog(this) != DialogResult.OK)
             return;
@@ -510,5 +557,10 @@ public partial class MainForm : Form
     private void sairToolStripMenuItem_Click(object sender, EventArgs e)
     {
         this.Close();
+    }
+
+    private async void lvBookmark_MouseClick(object sender, MouseEventArgs e)
+    {
+        await EditarBookmarkAsync();
     }
 }

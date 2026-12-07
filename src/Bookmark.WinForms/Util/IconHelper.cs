@@ -21,5 +21,31 @@ namespace Bookmark.WinForms.Util
 
             return bmp;
         }
+
+        public static Image? GetOperaGxIcon(int size)
+        {
+            var candidatos = new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Programs", "Opera GX", "opera.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    "Opera GX", "opera.exe")
+                };
+
+            var exe = candidatos.FirstOrDefault(File.Exists);
+            if (exe is null)
+                return null;
+
+            try
+            {
+                // .NET 8+: extrai o ícone já no tamanho pedido (nítido em 48px)
+                using var icon = Icon.ExtractIcon(exe, 0, size);
+                return icon?.ToBitmap();
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 }

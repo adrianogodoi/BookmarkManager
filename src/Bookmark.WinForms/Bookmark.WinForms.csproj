@@ -27,6 +27,9 @@
     <Compile Update="Forms\frmEditGroup.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Update="Forms\frmExportBookmark.cs">
+      <SubType>Form</SubType>
+    </Compile>
   </ItemGroup>
 
 </Project>

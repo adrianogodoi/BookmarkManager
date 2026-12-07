@@ -23,7 +23,7 @@ public class BookmarkService
         var now = DateTime.UtcNow;
         bookmark.Title = bookmark.Title.Trim();
         bookmark.Url = bookmark.Url.Trim();
-     
+
         if (bookmark.Id == 0)
         {
             bookmark.CreatedAt = now;
@@ -39,6 +39,7 @@ public class BookmarkService
         }
 
         existingBookmark.Title = bookmark.Title;
+        existingBookmark.GroupId = bookmark.GroupId;
         existingBookmark.UpdatedAt = DateTime.UtcNow;
 
         return await _repository.UpdateAsync(existingBookmark);

@@ -6,7 +6,6 @@ namespace Bookmark.WinForms.Forms
 {
     public partial class frmAddBookmark : Form
     {
-        private const int MaxLength = 80;
         private readonly BookmarkService _bookmarkService;
         private GroupModel _group;
 
@@ -22,11 +21,11 @@ namespace Bookmark.WinForms.Forms
 
             InitializeComponent();
 
-            txtTitile.MaxLength = MaxLength;
-
             AcceptButton = btnAddBookmark;
             CancelButton = btnCancel;
             btnCancel.DialogResult = DialogResult.Cancel;
+
+            txtGroupName.Text = _group.Name;
 
             txtTitile.TextChanged += (_, _) => _errorProvider.SetError(txtTitile, "");
         }
@@ -40,8 +39,8 @@ namespace Bookmark.WinForms.Forms
                 erro = "Informe o titulo do favorito.";
             else if (nome.Length < 2)
                 erro = "O nome deve ter pelo menos 2 caracteres.";
-            else if (nome.Length > MaxLength)
-                erro = $"O nome deve ter no máximo {MaxLength} caracteres.";
+            else if (nome.Length > txtTitile.MaxLength)
+                erro = $"O nome deve ter no máximo {txtTitile.MaxLength} caracteres.";
 
             if (erro is not null)
             {
@@ -64,7 +63,8 @@ namespace Bookmark.WinForms.Forms
 
             bookmark.Id = 0;
             bookmark.Title = txtTitile.Text;
-            bookmark.Url = "http://www.globo.com";
+            bookmark.Url = txtUrl.Text;
+            bookmark.Description = txtDescription.Text;
             bookmark.GroupId = _group.Id;
 
             var criado = await _bookmarkService.SaveAsync(bookmark);
