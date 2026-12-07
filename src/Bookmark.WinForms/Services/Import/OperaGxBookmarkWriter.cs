@@ -22,18 +22,22 @@ public static class OperaGxBookmarkWriter
 
     private const string SpeedDialMetaKey = "speed_dial_root_folder_guid";
 
-    public static ExportResult Export(IEnumerable<ExportGroup> grupos, string? path = null)
+    public static ExportResult Export(IEnumerable<ExportGroup> grupos, string? path = null) =>
+        Export(grupos, path, OperaGxEstaAberto);
+
+    /// <param name="operaAberto">Verificação do navegador aberto (substituível nos testes).</param>
+    internal static ExportResult Export(IEnumerable<ExportGroup> grupos, string? path, Func<bool> operaAberto)
     {
         path ??= OperaGxBookmarkReader.DefaultPath;
 
-        if (OperaGxEstaAberto())
+        if (operaAberto())
             throw new OperaGxAbertoException();
 
         if (!File.Exists(path))
             throw new FileNotFoundException("Arquivo de favoritos do Opera GX não encontrado.", path);
 
         // 1. Backup (com milissegundos para não colidir em exportações seguidas)
-        var backup = $"{path}.bookmarkmanager-{DateTime.Now:yyyyMMdd-HHmmss-fff}.bak";
+        var backup = CaminhoBackup(path);
         File.Copy(path, backup, overwrite: false);
 
         // 2. Ler o JSON
@@ -129,6 +133,17 @@ public static class OperaGxBookmarkWriter
         File.Move(temp, path, overwrite: true);
 
         return new ExportResult(pastasCriadas, exportados, ignorados, backup);
+    }
+
+    private static string CaminhoBackup(string path)
+    {
+        var baseNome = $"{path}.bookmarkmanager-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
+        var backup = baseNome + ".bak";
+
+        for (var i = 2; File.Exists(backup); i++)
+            backup = $"{baseNome}-{i}.bak";
+
+        return backup;
     }
 
     /// <summary>

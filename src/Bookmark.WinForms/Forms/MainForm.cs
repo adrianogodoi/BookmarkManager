@@ -79,7 +79,7 @@ public partial class MainForm : Form
         lvBookmark.Columns.Add("Título", 300);
         lvBookmark.Columns.Add("URL", 350);
         lvBookmark.Columns.Add("Grupo", 150);
-        lvBookmark.Columns.Add("Creado em", 200);
+        lvBookmark.Columns.Add("Criado em", 200);
         lvBookmark.Columns.Add("Atualizado em", 200);
     }
 
@@ -335,8 +335,9 @@ public partial class MainForm : Form
 
                 item.SubItems.Add(bm.Url);
                 item.SubItems.Add(bm.Group?.Name);
-                item.SubItems.Add(bm.CreatedAt.ToString("dd/MM/yyyy HH:mm"));
-                item.SubItems.Add(bm.UpdatedAt.ToString("dd/MM/yyyy HH:mm"));
+                // gravadas em UTC; exibe no fuso local
+                item.SubItems.Add(bm.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"));
+                item.SubItems.Add(bm.UpdatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"));
 
                 lvBookmark.Items.Add(item);
 
@@ -443,12 +444,10 @@ public partial class MainForm : Form
         await CarregarGruposAsync();
     }
 
-    private async void btnExport_Click(object? sender, EventArgs e)
+    private void btnExport_Click(object? sender, EventArgs e)
     {
         using var form = new frmExportBookmark(_groupService, _bookmarkService);
-
-        if (form.ShowDialog(this) != DialogResult.OK)
-            return;
+        form.ShowDialog(this);
     }
 
     #region Editar
@@ -649,8 +648,9 @@ public partial class MainForm : Form
         this.Close();
     }
 
-    private async void lvBookmark_MouseClick(object sender, MouseEventArgs e)
+    private async void lvBookmark_MouseDoubleClick(object sender, MouseEventArgs e)
     {
-        await EditarBookmarkAsync();
+        if (e.Button == MouseButtons.Left && lvBookmark.HitTest(e.Location).Item is not null)
+            await EditarBookmarkAsync();
     }
 }

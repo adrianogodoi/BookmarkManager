@@ -11,13 +11,22 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
-        var dbPath = Path.Combine(AppContext.BaseDirectory, "bookmarks.db");
+        var dbPath = DatabaseInitializer.PrepareDatabaseFile(
+            DatabaseInitializer.DefaultDatabasePath,
+            DatabaseInitializer.LegacyDatabasePath);
 
         AppDbContext CreateContext() => new AppDbContext(dbPath);
 
-        using (var initialContext = CreateContext())
+        try
         {
-            initialContext.Database.EnsureCreated();
+            using var initialContext = CreateContext();
+            DatabaseInitializer.Initialize(initialContext);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Não foi possível abrir o banco de dados:\n{dbPath}\n\n{ex.Message}",
+                "Bookmark Manager", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
         }
 
         var groupRepository = new GroupRepository(CreateContext);
@@ -28,6 +37,6 @@ internal static class Program
 
         Application.SetColorMode(SystemColorMode.System);
 
-        Application.Run(new MainForm(groupService,bookmarkService));
+        Application.Run(new MainForm(groupService, bookmarkService));
     }
 }

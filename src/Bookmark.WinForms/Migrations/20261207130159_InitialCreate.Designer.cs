@@ -11,8 +11,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Bookmark.WinForms.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261207130159_AddNotesToBookmark")]
-    partial class AddNotesToBookmark
+    [Migration("20261207130159_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

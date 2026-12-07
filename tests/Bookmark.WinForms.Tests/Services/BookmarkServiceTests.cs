@@ -105,7 +105,7 @@ public class BookmarkServiceTests : IDisposable
         Assert.Equal(created, updated.CreatedAt);
     }
 
-    [Fact(Skip = "Bug conhecido: BookmarkService.SaveAsync só copia Title ao atualizar; Url, Description e GroupId são ignorados.")]
+    [Fact]
     public async Task SaveAsync_Existente_AtualizaUrlDescricaoEGrupo()
     {
         var group1 = await _db.SeedGroupAsync("G1");
@@ -128,10 +128,59 @@ public class BookmarkServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveAsync_IdInexistente_LancaKeyNotFoundException()
+    public async Task SaveAsync_IdInexistente_LancaKeyNotFoundExceptionComId()
     {
-        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+        var ex = await Assert.ThrowsAsync<KeyNotFoundException>(() =>
             _service.SaveAsync(new BookmarkModel { Id = 999, GroupId = 1, Title = "X", Url = "https://x.com" }));
+
+        Assert.Contains("999", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("  Uma descrição  ", "Uma descrição")]
+    [InlineData("   ", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public async Task SaveAsync_Novo_NormalizaDescricao(string? descricao, string? esperado)
+    {
+        var group = await _db.SeedGroupAsync();
+        var bookmark = NewBookmark(group.Id);
+        bookmark.Description = descricao;
+
+        await _service.SaveAsync(bookmark);
+
+        Assert.Equal(esperado, Assert.Single(await _service.ListAllAsync()).Description);
+    }
+
+    [Fact]
+    public async Task SaveAsync_Existente_ApagaDescricaoQuandoVazia()
+    {
+        var group = await _db.SeedGroupAsync();
+        var saved = await _service.SaveAsync(new BookmarkModel
+        {
+            GroupId = group.Id, Title = "T", Url = "https://example.com", Description = "Antiga"
+        });
+
+        await _service.SaveAsync(new BookmarkModel
+        {
+            Id = saved.Id, GroupId = group.Id, Title = "T", Url = "https://example.com", Description = "  "
+        });
+
+        Assert.Null(Assert.Single(await _service.ListAllAsync()).Description);
+    }
+
+    [Fact]
+    public async Task SaveAsync_Existente_UrlInvalida_NaoAlteraRegistro()
+    {
+        var group = await _db.SeedGroupAsync();
+        var seeded = await _db.SeedBookmarkAsync(group.Id, "Título", "https://antigo.com");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.SaveAsync(new BookmarkModel
+        {
+            Id = seeded.Id, GroupId = group.Id, Title = "Título", Url = "invalida"
+        }));
+
+        Assert.Equal("https://antigo.com", Assert.Single(await _service.ListAllAsync()).Url);
     }
 
     // ---------- Listagem ----------

@@ -27,6 +27,11 @@ namespace Bookmark.WinForms.Forms
 
             txtGroupName.Text = _group.Name;
 
+            // mesmos limites das colunas do banco
+            txtTitile.MaxLength = 200;
+            txtUrl.MaxLength = 1000;
+            txtDescription.MaxLength = 1000;
+
             txtTitile.TextChanged += (_, _) => _errorProvider.SetError(txtTitile, "");
         }
 
@@ -59,17 +64,33 @@ namespace Bookmark.WinForms.Forms
             if (!ValidarCampos())
                 return;
 
-            var bookmark = new BookmarkModel();
+            var bookmark = new BookmarkModel
+            {
+                Title = txtTitile.Text,
+                Url = txtUrl.Text,
+                Description = txtDescription.Text,
+                GroupId = _group.Id
+            };
 
-            bookmark.Id = 0;
-            bookmark.Title = txtTitile.Text;
-            bookmark.Url = txtUrl.Text;
-            bookmark.Description = txtDescription.Text;
-            bookmark.GroupId = _group.Id;
-
-            var criado = await _bookmarkService.SaveAsync(bookmark);
-
-            DialogResult = DialogResult.OK;
+            btnAddBookmark.Enabled = false;
+            try
+            {
+                await _bookmarkService.SaveAsync(bookmark);
+                DialogResult = DialogResult.OK;
+            }
+            catch (ArgumentException ex) // validação do serviço (ex.: URL inválida)
+            {
+                MessageBox.Show(ex.Message, "Novo bookmark", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Erro ao salvar o bookmark: {ex.Message}", "Erro",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnAddBookmark.Enabled = true;
+            }
         }
     }
 }

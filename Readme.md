@@ -27,6 +27,9 @@ Aplicação desktop para Windows, feita em **.NET 10 / Windows Forms**, para org
 - **Bookmarks**: incluir, editar, excluir e listar, com filtro pelo grupo selecionado.
 - Validação de URL (apenas `http://` e `https://`).
 - Um grupo que ainda tem bookmarks não pode ser excluído.
+- **Importar** favoritos do **Opera GX** e de **atalhos de páginas web** (`.url` e `.lnk`) de uma pasta e das subpastas dela.
+- **Exportar** para o **Opera GX** (pasta *Bookmark Manager* na Barra de favoritos, com backup automático do arquivo original) e para **atalhos `.url`** na Área de Trabalho, com uma pasta por grupo.
+- Clique duplo em um bookmark abre a edição.
 - Interface que segue o tema claro/escuro do Windows (`SystemColorMode.System`).
 
 ## Tecnologias
@@ -65,16 +68,19 @@ BookmarkManager/
 ├── Readme.md
 ├── src/
 │   └── Bookmark.WinForms/              # Aplicação
-│       ├── Data/                       # DbContext, factory de design-time e repositórios
+│       ├── Data/                       # DbContext, inicialização do banco, factory de design-time e repositórios
 │       ├── Domain/                     # Entidades (BookmarkModel, GroupModel)
-│       ├── Forms/                      # Telas (MainForm, cadastro/edição de grupo e bookmark)
+│       ├── Forms/                      # Telas (MainForm, cadastro/edição, importação e exportação)
 │       ├── Migrations/                 # Migrations do EF Core
 │       ├── Services/                   # Regras de negócio e validações
+│       │   └── Import/                 # Leitura/gravação de favoritos do Opera GX e de atalhos .url/.lnk
 │       ├── Util/                       # Utilitários de UI (ícones, ListView)
 │       └── Program.cs                  # Ponto de entrada e composição das dependências
 └── tests/
     └── Bookmark.WinForms.Tests/        # Testes automatizados (xUnit)
-        ├── Infrastructure/             # Banco SQLite temporário para os testes
+        ├── Data/                       # Inicialização do banco (migrations, banco legado)
+        ├── Import/                     # Importação e exportação (Opera GX e atalhos)
+        ├── Infrastructure/             # Banco SQLite e pastas temporárias, arquivo de exemplo do Opera GX
         ├── Repositories/               # Testes dos repositórios
         └── Services/                   # Testes das regras de negócio
 ```
@@ -91,7 +97,13 @@ dotnet run --project src/Bookmark.WinForms
 
 No Visual Studio, abra o `BookmarkManager.slnx`, defina **Bookmark.WinForms** como projeto de inicialização e pressione **F5**.
 
-O banco `bookmarks.db` é criado automaticamente na primeira execução, na pasta de saída do executável (por exemplo, `src/Bookmark.WinForms/bin/Debug/net10.0-windows/bookmarks.db`).
+O banco `bookmarks.db` é criado automaticamente na primeira execução em:
+
+```
+%LocalAppData%\BookmarkManager\bookmarks.db
+```
+
+Essa pasta pode ser gravada mesmo quando o aplicativo está instalado em *Arquivos de Programas*. Se ainda não existir banco nela e houver um `bookmarks.db` ao lado do executável (onde as versões antigas gravavam), ele é **copiado** para o novo local na primeira execução. O arquivo antigo não é apagado.
 
 ## Testes
 
@@ -102,7 +114,20 @@ dotnet test
 Detalhes:
 
 - Os testes usam um **SQLite real em arquivo temporário**, criado do zero para cada teste e apagado no final. Assim os testes não dependem uns dos outros e as restrições do banco (como a chave estrangeira) também são verificadas.
-- Há testes de **repositórios** (acesso a dados) e de **serviços** (regras de negócio e validações).
+- Importação e exportação são testadas com **pastas temporárias** e um arquivo `Bookmarks` de exemplo do Opera GX (`Infrastructure/OperaGxSample.cs`). Nenhum teste lê ou altera os favoritos reais do navegador nem a Área de Trabalho.
+- A verificação "Opera GX está aberto?" é substituída nos testes por um `Func<bool>` (sobrecarga `internal` do `OperaGxBookmarkWriter.Export`, visível ao projeto de testes por `InternalsVisibleTo`).
+- O que é coberto:
+
+  | Área | Classe de teste |
+  |---|---|
+  | Repositórios (CRUD, filtro, ordenação, chave estrangeira) | `BookmarkRepositoryTests`, `GroupRepositoryTests` |
+  | Regras de negócio | `BookmarkServiceTests`, `GroupServiceTests` |
+  | Importação (grupos, duplicados, limites de tamanho, descrição) | `BookmarkImportServiceTests` |
+  | Leitura/gravação do arquivo do Opera GX | `OperaGxBookmarkReaderTests`, `OperaGxBookmarkWriterTests` |
+  | Leitura/gravação de atalhos `.url` | `WebShortcutReaderTests`, `WebShortcutWriterTests` |
+  | Criação do banco, migrations e banco legado | `DatabaseInitializerTests` |
+
+  A leitura de atalhos `.lnk` usa COM (`WScript.Shell`) e não tem teste automatizado.
 - Filtros úteis:
   ```powershell
   dotnet test --filter "FullyQualifiedName~GroupService"
@@ -124,8 +149,10 @@ Forms (UI)  ──►  Services (regras)  ──►  Repositories (dados)  ─�
 
 - **Forms**: só cuidam da interação com o usuário. Chamam os serviços e mostram as mensagens das exceções.
 - **Services** (`GroupService`, `BookmarkService`): validam os dados, normalizam (por exemplo, removem espaços), controlam datas e aplicam as regras de negócio.
+- **Services/Import**: `BookmarkImportService` e `BookmarkExportService` coordenam a importação e a exportação usando os serviços acima; os *readers*/*writers* (`OperaGxBookmarkReader/Writer`, `WebShortcutReader/Writer`) só cuidam do formato dos arquivos.
+- **DatabaseInitializer**: define onde fica o banco, copia o banco de versões antigas e aplica as migrations ao iniciar.
 - **Repositories** (`GroupRepository`, `BookmarkRepository`): fazem o CRUD com o EF Core. Recebem uma `Func<AppDbContext>` e abrem um contexto **novo e de vida curta** em cada operação, o padrão recomendado para aplicações desktop.
-- **Program.cs**: monta as dependências manualmente (sem container de DI) e inicia o `MainForm`.
+- **Program.cs**: inicializa o banco, monta as dependências manualmente (sem container de DI) e inicia o `MainForm`. Se o banco não puder ser aberto, mostra o erro e encerra.
 
 ## Modelo de dados
 
@@ -153,7 +180,7 @@ Sequence  INTEGER   *           Title        TEXT(200)  *
 
 - **Migration**: arquivo C# gerado pelo EF Core com as alterações de esquema (criar tabela, adicionar coluna etc.) feitas desde a migration anterior.
 - **ModelSnapshot** (`Migrations/AppDbContextModelSnapshot.cs`): retrato atual do modelo. O EF Core compara o modelo com esse arquivo para gerar a próxima migration. **Nunca edite à mão.**
-- **`AppDbContextFactory`**: usada **apenas** pelas ferramentas `dotnet ef` em tempo de design para criar o `AppDbContext`. Ela aponta para `bookmarks.db` na pasta de saída do build.
+- **`AppDbContextFactory`**: usada **apenas** pelas ferramentas `dotnet ef` em tempo de design para criar o `AppDbContext`. Ela aponta para o **mesmo banco do aplicativo** (`%LocalAppData%\BookmarkManager\bookmarks.db`), então `dotnet ef database update` altera o banco que você usa ao rodar o app.
 - **`__EFMigrationsHistory`**: tabela no banco onde o EF registra quais migrations já foram aplicadas.
 
 ### Onde executar os comandos
@@ -206,31 +233,16 @@ Se preferir entrar na pasta do projeto (`cd src/Bookmark.WinForms`), use `--proj
 - Mantenha a versão da ferramenta `dotnet-ef` compatível com a versão do EF Core usada no projeto (10.0.x).
 - Se aparecer o erro *"Unable to create a 'DbContext'"*, confira se o projeto compila (`dotnet build`) e se a `AppDbContextFactory` existe.
 
-### Atenção: `EnsureCreated` × Migrations
+### Como o app cria e atualiza o banco
 
-Hoje o `Program.cs` cria o banco com:
+Ao iniciar, o `Program.cs` chama `DatabaseInitializer.Initialize`, que usa `Database.Migrate()`:
 
-```csharp
-initialContext.Database.EnsureCreated();
-```
+- Se o banco não existe, ele é criado aplicando todas as migrations (a primeira é `InitialCreate`, que cria as tabelas `Groups` e `Bookmarks`).
+- Se o banco existe, só as migrations **pendentes** são aplicadas. Basta criar a migration e rodar o app; não é preciso rodar `dotnet ef database update` em cada máquina.
 
-O `EnsureCreated()` **não usa migrations**: ele cria o esquema direto a partir do modelo e **não grava** a tabela `__EFMigrationsHistory`. Por isso:
+**Bancos de versões antigas.** As versões anteriores criavam o banco com `EnsureCreated()`, que não grava a tabela `__EFMigrationsHistory`. Sem esse registro, o `Migrate()` tentaria criar as tabelas de novo e falharia. Por isso o `DatabaseInitializer` verifica: se a tabela `Groups` já existe e a `__EFMigrationsHistory` não, ele cria a tabela de histórico e marca `InitialCreate` como aplicada. Os dados são mantidos.
 
-- Um banco criado pelo aplicativo **não recebe** migrations novas. O `dotnet ef database update` falha porque as tabelas já existem.
-- Alterações futuras no modelo **não chegam** aos bancos que já existem.
-
-**Recomendação:** trocar por `Migrate()`, que cria o banco quando ele não existe e aplica as migrations pendentes sempre que o app é iniciado:
-
-```csharp
-using Microsoft.EntityFrameworkCore;
-// ...
-using (var initialContext = CreateContext())
-{
-    initialContext.Database.Migrate();
-}
-```
-
-> Bancos criados com `EnsureCreated` antes dessa troca precisam ser apagados (em ambiente de desenvolvimento) ou ter a tabela `__EFMigrationsHistory` preenchida manualmente.
+> Não use `EnsureCreated()` no aplicativo: ele ignora as migrations. Os testes de repositório e serviço usam `EnsureCreated()` só para montar um banco temporário rapidamente; os testes de `DatabaseInitializerTests` cobrem o caminho com migrations.
 
 ## Regras de negócio
 
@@ -242,19 +254,26 @@ using (var initialContext = CreateContext())
 **Bookmark**
 - O título é obrigatório (máximo de 200 caracteres) e a URL também (máximo de 1000).
 - A URL precisa ser absoluta e usar `http://` ou `https://`. Esquemas como `ftp:`, `file:` e `javascript:` são recusados.
-- Os espaços no início e no fim do título e da URL são removidos.
-- Ao incluir, `CreatedAt` e `UpdatedAt` recebem a data/hora atual em UTC. Ao editar, só `UpdatedAt` é atualizado.
-- A listagem mostra primeiro os bookmarks alterados mais recentemente (`UpdatedAt` decrescente).
+- Os espaços no início e no fim do título, da URL e da descrição são removidos. Descrição em branco é gravada como vazia (`null`).
+- Ao incluir, `CreatedAt` e `UpdatedAt` recebem a data/hora atual em UTC. Ao editar, título, URL, descrição e grupo são atualizados e `UpdatedAt` recebe a data/hora atual; `CreatedAt` não muda.
+- A listagem mostra primeiro os bookmarks alterados mais recentemente (`UpdatedAt` decrescente); em caso de empate, ordena pelo título.
+
+**Importação** (Opera GX e atalhos)
+- Só URLs `http://`/`https://` com até 1000 caracteres são importadas.
+- URLs que já estão cadastradas (sem diferenciar maiúsculas) ou que se repetem no próprio arquivo são ignoradas e contadas como "Ignorados".
+- Cada pasta de origem vira um grupo. Subpastas viram `Pasta / Subpasta`. Itens soltos ficam no grupo com o nome da seção do Opera (por exemplo, "Barra de favoritos") ou da pasta escolhida (atalhos).
+- Um grupo existente com o mesmo nome (sem diferenciar maiúsculas) é reaproveitado. Grupos novos vão para o fim da ordem (`Sequence`).
+- Títulos acima de 200 caracteres e nomes de grupo acima de 80 são cortados. Item sem título usa a própria URL como título.
+- A descrição recebe "Importado do Opera GX" ou "Importado de atalho".
+- Do Opera GX são lidas a Barra de favoritos, Outros favoritos, Sincronizados, Speed Dial, Não classificados e Meus favoritos. A Lixeira e o Pinboard ficam de fora.
+
+**Exportação**
+- **Opera GX**: o navegador precisa estar **fechado** (senão ele sobrescreve o arquivo). Antes de gravar, é criado um backup `Bookmarks.bookmarkmanager-<data>.bak` ao lado do arquivo original. Os grupos vão para a pasta *Bookmark Manager* da Barra de favoritos; grupos com o nome de uma seção do Opera (por exemplo, "Speed Dial") voltam para essa seção. URLs que já existem na pasta de destino não são duplicadas.
+- **Atalhos**: um arquivo `.url` por bookmark em `Área de Trabalho\Bookmarks\<Grupo>`. Caracteres inválidos no nome do arquivo viram `_` e nomes reservados do Windows (`CON`, `NUL`...) ganham `_` na frente. Se já existe um atalho com o mesmo nome e a mesma URL, ele é mantido; com URL diferente, o novo recebe um número: `Nome (2).url`.
 
 ## Problemas conhecidos
 
-| Problema | Local | Situação |
-|---|---|---|
-| Ao editar um bookmark, só o **Título** é salvo. Alterações de Url, Descrição e Grupo são ignoradas. | `Services/BookmarkService.cs` (`SaveAsync`) | Teste `SaveAsync_Existente_AtualizaUrlDescricaoEGrupo` marcado como `Skip` até a correção |
-| A mensagem de erro de atualização mostra o Id vazio (usa `existingBookmark?.Id`, que é nulo nesse ponto) | `Services/BookmarkService.cs` | Pendente |
-| O banco é criado com `EnsureCreated()`, então as migrations não são aplicadas | `Program.cs` | Ver [Atenção: EnsureCreated × Migrations](#atenção-ensurecreated--migrations) |
-| O nome da migration inicial (`AddNotesToBookmark`) não descreve o que ela faz (cria as tabelas Groups e Bookmarks) | `Migrations/` | Considerar renomear para `InitialCreate` antes de distribuir |
-| O repositório não tem `.gitignore`, e `bin/`, `obj/` e `.vs/` estão versionados | raiz | Criar com `dotnet new gitignore` e remover do índice com `git rm -r --cached` |
+Nenhum problema conhecido em aberto. Ao encontrar um, registre aqui com o local no código e, se possível, um teste que o reproduza.
 
 ## Convenções e boas práticas
 
@@ -262,6 +281,7 @@ using (var initialContext = CreateContext())
 - **Nomes de testes**: `Metodo_Cenario_ResultadoEsperado` (ex.: `DeleteAsync_GrupoComBookmarks_LancaInvalidOperationExceptionENaoRemove`).
 - **Regras de negócio** ficam nos **Services**, nunca nos Forms.
 - **Datas** são sempre gravadas em UTC (`DateTime.UtcNow`) e convertidas para o horário local só na exibição.
+- **Arquivos gerados** (`bin/`, `obj/`, `.vs/`, `*.user`, bancos `.db`) estão no `.gitignore` e não devem ser versionados.
 - **Antes de enviar alterações**:
   ```powershell
   dotnet build

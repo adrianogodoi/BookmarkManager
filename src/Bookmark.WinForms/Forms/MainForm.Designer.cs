@@ -129,7 +129,7 @@
             lvBookmark.TabIndex = 0;
             lvBookmark.UseCompatibleStateImageBehavior = false;
             lvBookmark.SelectedIndexChanged += lvBookmark_SelectedIndexChanged;
-            lvBookmark.MouseClick += lvBookmark_MouseClick;
+            lvBookmark.MouseDoubleClick += lvBookmark_MouseDoubleClick;
             // 
             // MainForm
             // 

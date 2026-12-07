@@ -35,9 +35,25 @@ namespace Bookmark.WinForms.Forms
             if (!ValidarCampos())
                 return;
 
-            var criado = await _groupService.SaveAsync(id: 0, name: txtGroupName.Text, sequence: 1);
+            btnAddGroup.Enabled = false;
+            try
+            {
+                // novo grupo vai para o fim da lista
+                var grupos = await _groupService.ListAllAsync();
+                var sequence = grupos.Count == 0 ? 1 : grupos.Max(g => g.Sequence) + 1;
 
-            DialogResult = DialogResult.OK;
+                await _groupService.SaveAsync(id: 0, name: txtGroupName.Text, sequence: sequence);
+                DialogResult = DialogResult.OK;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Erro ao salvar o grupo: {ex.Message}", "Erro",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnAddGroup.Enabled = true;
+            }
         }
 
         private bool ValidarCampos()

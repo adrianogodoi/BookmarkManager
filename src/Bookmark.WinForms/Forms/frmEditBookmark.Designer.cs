@@ -73,7 +73,7 @@
             // txtTitile
             // 
             txtTitile.Location = new Point(28, 57);
-            txtTitile.MaxLength = 80;
+            txtTitile.MaxLength = 200;
             txtTitile.Name = "txtTitile";
             txtTitile.Size = new Size(563, 31);
             txtTitile.TabIndex = 1;

@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Bookmark.WinForms.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Update="Forms\frmEditBookmark.cs">
       <SubType>Form</SubType>
     </Compile>

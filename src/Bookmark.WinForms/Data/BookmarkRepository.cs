@@ -32,8 +32,10 @@ public class BookmarkRepository
         if (groupId.HasValue)
             query = query.Where(b => b.GroupId == groupId.Value);
 
+        // mais recentes primeiro; empate desfeito pelo título
         return await query
-            .OrderBy(b => b.Title)
+            .OrderByDescending(b => b.UpdatedAt)
+            .ThenBy(b => b.Title)
             .ToListAsync();
     }
 

@@ -25,6 +25,11 @@ namespace Bookmark.WinForms.Forms
 
             AcceptButton = btnUpdateBookmark;
             CancelButton = btnCancel;
+
+            // mesmos limites das colunas do banco
+            txtTitile.MaxLength = 200;
+            txtUrl.MaxLength = 1000;
+            txtDescription.MaxLength = 1000;
             btnCancel.DialogResult = DialogResult.Cancel;
 
             txtTitile.TextChanged += (_, _) => _errorProvider.SetError(txtTitile, "");
@@ -78,12 +83,35 @@ namespace Bookmark.WinForms.Forms
                 return;
             }
 
-            _bookmarkToUpdate.Title = txtTitile.Text;
-            _bookmarkToUpdate.GroupId = groupId;
+            // trabalha numa cópia: se salvar falhar, o item da lista não fica alterado
+            var bookmark = new BookmarkModel
+            {
+                Id = _bookmarkToUpdate.Id,
+                Title = txtTitile.Text,
+                Url = txtUrl.Text,
+                Description = txtDescription.Text,
+                GroupId = groupId
+            };
 
-            var criado = await _bookmarkService.SaveAsync(_bookmarkToUpdate);
-
-            DialogResult = DialogResult.OK;
+            btnUpdateBookmark.Enabled = false;
+            try
+            {
+                await _bookmarkService.SaveAsync(bookmark);
+                DialogResult = DialogResult.OK;
+            }
+            catch (ArgumentException ex) // validação do serviço (ex.: URL inválida)
+            {
+                MessageBox.Show(ex.Message, "Editar bookmark", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Erro ao salvar o bookmark: {ex.Message}", "Erro",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnUpdateBookmark.Enabled = true;
+            }
         }
 
         private async Task CarregarGruposAsync()

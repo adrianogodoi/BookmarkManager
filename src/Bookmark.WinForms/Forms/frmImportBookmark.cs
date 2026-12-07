@@ -52,7 +52,8 @@ namespace Bookmark.WinForms.Forms
                     $"Ignorados (duplicados ou inválidos): {r.Ignorados}",
                     "Importar do Opera GX", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
-                this.Close();
+                // OK faz a tela principal recarregar os grupos e bookmarks
+                DialogResult = DialogResult.OK;
             }
             catch (FileNotFoundException ex)
             {

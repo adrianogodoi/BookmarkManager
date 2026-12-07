@@ -23,6 +23,9 @@ public class BookmarkService
         var now = DateTime.UtcNow;
         bookmark.Title = bookmark.Title.Trim();
         bookmark.Url = bookmark.Url.Trim();
+        bookmark.Description = string.IsNullOrWhiteSpace(bookmark.Description)
+            ? null
+            : bookmark.Description.Trim();
 
         if (bookmark.Id == 0)
         {
@@ -35,19 +38,16 @@ public class BookmarkService
 
         if (existingBookmark is null)
         {
-            throw new KeyNotFoundException($"Não foi possível atualizar: Bookmark com Id {existingBookmark?.Id} não existe.");
+            throw new KeyNotFoundException($"Não foi possível atualizar: Bookmark com Id {bookmark.Id} não existe.");
         }
 
         existingBookmark.Title = bookmark.Title;
+        existingBookmark.Url = bookmark.Url;
+        existingBookmark.Description = bookmark.Description;
         existingBookmark.GroupId = bookmark.GroupId;
-        existingBookmark.UpdatedAt = DateTime.UtcNow;
+        existingBookmark.UpdatedAt = now;
 
         return await _repository.UpdateAsync(existingBookmark);
-    }
-
-    public Task<List<BookmarkModel>> ListAllAsync()
-    {
-        return _repository.GetAllAsync();
     }
 
     public async Task DeleteAsync(int id)

@@ -56,7 +56,7 @@ namespace Bookmark.WinForms.Forms
                     $"Backup: {r.Backup}",
                     "Exportar para o Opera GX", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-            catch (InvalidOperationException ex) // Opera aberto
+            catch (OperaGxAbertoException ex)
             {
                 MessageBox.Show(ex.Message, "Exportar para o Opera GX",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -69,8 +69,9 @@ namespace Bookmark.WinForms.Forms
             finally
             {
                 Cursor = Cursors.Default;
-                this.Close();
             }
+
+            Close();
         }
     }
 }
