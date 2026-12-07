@@ -20,6 +20,14 @@ public class BookmarkImportService
         _bookmarkService = bookmarkService;
     }
 
+
+    public async Task<ImportResult> ImportShortcutsAsync(string pasta)
+    {
+        // leitura de .lnk usa COM; roda fora da thread da tela
+        var itens = await Task.Run(() => WebShortcutReader.Read(pasta));
+        return await ImportShortcutAsync(itens, "Importado de atalho");
+    }
+
     public async Task<ImportResult> ImportOperaGxAsync(string? path = null)
     {
         var importados = await OperaGxBookmarkReader.ReadAsync(path);
@@ -74,6 +82,59 @@ public class BookmarkImportService
         }
 
         return new ImportResult(gruposCriados, bookmarksImportados, ignorados);
+    }
+
+    private async Task<ImportResult> ImportShortcutAsync(IEnumerable<ImportedBookmark> itens, string descricao)
+    {
+        var listaGrupos = await _groupService.ListAllAsync();
+
+        var grupos = listaGrupos
+            .GroupBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
+
+        var proximaSequence = listaGrupos.Count == 0 ? 1 : listaGrupos.Max(g => g.Sequence) + 1;
+
+        var urlsExistentes = (await _bookmarkService.ListAllAsync())
+            .Select(b => b.Url)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        int gruposCriados = 0, importados = 0, ignorados = 0;
+
+        foreach (var bm in itens)
+        {
+            var url = bm.Url.Trim();
+
+            if (!EhHttp(url) || url.Length > MaxUrl || !urlsExistentes.Add(url))
+            {
+                ignorados++;
+                continue;
+            }
+
+            var nomeGrupo = Cortar(bm.GroupName, MaxGroupName);
+
+            if (!grupos.TryGetValue(nomeGrupo, out var groupId))
+            {
+                var novoGrupo = await _groupService.SaveAsync(0, nomeGrupo, proximaSequence++);
+                groupId = novoGrupo.Id;
+                grupos[nomeGrupo] = groupId;
+                gruposCriados++;
+            }
+
+            var bookmarkFromShortcut = new BookmarkModel
+            {
+                Id = 0,
+                GroupId = groupId,
+                Title = Cortar(bm.Title, MaxTitle),
+                Url = url,
+                Description = "Importado do Opera GX"
+            };
+
+            await _bookmarkService.SaveAsync(bookmarkFromShortcut);
+
+            importados++;
+        }
+
+        return new ImportResult(gruposCriados, importados, ignorados);
     }
 
     private static bool EhHttp(string url) =>

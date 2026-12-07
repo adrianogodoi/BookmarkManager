@@ -192,6 +192,8 @@ public partial class MainForm : Form
         var btnAtualizar = CreateButton("\uE72C", "Atualizar", buttonSize, buttonColor);
         var btnImport = CreateButton("\uE896", "Importar", buttonSize, buttonColor);
         var btnExport = CreateButton("\uE898", "Exportar", buttonSize, buttonColor);
+        var btnImportarAtalhos = CreateButton("\uE838", "Importar atalhos de páginas web", buttonSize, buttonColor);
+        var btnExportarAtalhos = CreateButton("\uE8B7", "Exportar para atalhos na Área de Trabalho", buttonSize, buttonColor);
 
         btnNewGroup.Click += btnAddGroup_Click;
         btnAddBookmark.Click += btnAddBookmark_Click;
@@ -199,6 +201,9 @@ public partial class MainForm : Form
         btnDelete.Click += btnDelete_Click;
         btnImport.Click += btnImport_Click;
         btnExport.Click += btnExport_Click;
+        btnImportarAtalhos.Click += btnImportarAtalhos_Click;
+        btnExportarAtalhos.Click += btnExportarAtalhos_Click;
+
         btnAtualizar.Click += async (_, _) => await CarregarGruposAsync();
 
         toolStrip1.Items.AddRange(new ToolStripItem[]
@@ -210,6 +215,8 @@ public partial class MainForm : Form
             new ToolStripSeparator(),
             btnImport,
             btnExport,
+            btnImportarAtalhos,
+            btnExportarAtalhos,
             btnAtualizar
         });
     }
@@ -360,6 +367,51 @@ public partial class MainForm : Form
             return;
 
         await CarregarGruposAsync();
+    }
+
+    private async void btnExportarAtalhos_Click(object? sender, EventArgs e)
+    {
+        var destino = WebShortcutWriter.PastaPadrao;
+
+        var resposta = MessageBox.Show(
+            $"Criar atalhos de todos os bookmarks em:\n\n{destino}\n\n" +
+            "Cada grupo terá sua própria pasta. Atalhos já existentes não serão duplicados.",
+            "Exportar atalhos",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+
+        if (resposta != DialogResult.Yes)
+            return;
+
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            var exportador = new BookmarkExportService(_groupService, _bookmarkService);
+            var r = await exportador.ExportShortcutsAsync(destino);
+
+            MessageBox.Show(
+                $"Exportação concluída.\n\n" +
+                $"Pastas criadas: {r.PastasCriadas}\n" +
+                $"Atalhos criados: {r.AtalhosCriados}\n" +
+                $"Ignorados (já existiam ou inválidos): {r.Ignorados}",
+                "Exportar atalhos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+            // abre a pasta no Explorer
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = r.PastaPrincipal,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Erro na exportação: {ex.Message}", "Erro",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
     }
 
     private async void btnAddBookmark_Click(object? sender, EventArgs e)
@@ -522,6 +574,44 @@ public partial class MainForm : Form
         {
             MessageBox.Show($"Erro ao excluir o bookmark: {ex.Message}", "Erro",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private async void btnImportarAtalhos_Click(object? sender, EventArgs e)
+    {
+        using var dialogo = new FolderBrowserDialog
+        {
+            Description = "Escolha a pasta com os atalhos de páginas web (subpastas também serão lidas)",
+            UseDescriptionForTitle = true,
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
+        };
+
+        if (dialogo.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            var importador = new BookmarkImportService(_groupService, _bookmarkService);
+            var r = await importador.ImportShortcutsAsync(dialogo.SelectedPath);
+
+            await CarregarGruposAsync();
+
+            MessageBox.Show(
+                $"Importação concluída.\n\n" +
+                $"Grupos criados: {r.GruposCriados}\n" +
+                $"Bookmarks importados: {r.BookmarksImportados}\n" +
+                $"Ignorados (duplicados ou inválidos): {r.Ignorados}",
+                "Importar atalhos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Erro na importação: {ex.Message}", "Erro",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
         }
     }
 
