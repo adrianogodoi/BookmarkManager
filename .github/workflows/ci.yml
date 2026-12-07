@@ -1,0 +1,48 @@
+# Compila e roda os testes a cada push na main e em todo pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    # Windows Forms só compila/roda no Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restaurar pacotes
+        run: dotnet restore BookmarkManager.slnx
+
+      - name: Compilar
+        run: dotnet build BookmarkManager.slnx --configuration Release --no-restore
+
+      - name: Testar
+        run: >
+          dotnet test BookmarkManager.slnx --configuration Release --no-build
+          --logger "trx;LogFileName=resultados.trx"
+          --results-directory TestResults
+
+      - name: Publicar resultados dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-testes
+          path: TestResults
+          if-no-files-found: ignore

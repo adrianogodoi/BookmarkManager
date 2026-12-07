@@ -12,6 +12,7 @@ Aplicação desktop para Windows, feita em **.NET 10 / Windows Forms**, para org
 - [Estrutura do repositório](#estrutura-do-repositório)
 - [Como executar](#como-executar)
 - [Testes](#testes)
+- [CI/CD (GitHub Actions)](#cicd-github-actions)
 - [Arquitetura](#arquitetura)
 - [Modelo de dados](#modelo-de-dados)
 - [Banco de dados e Migrations (EF Core)](#banco-de-dados-e-migrations-ef-core)
@@ -138,6 +139,27 @@ Detalhes:
   dotnet test --collect:"XPlat Code Coverage"
   ```
   O relatório é gerado em `tests/Bookmark.WinForms.Tests/TestResults/<guid>/coverage.cobertura.xml`.
+
+## CI/CD (GitHub Actions)
+
+| Workflow | Quando roda | O que faz |
+|---|---|---|
+| `.github/workflows/ci.yml` | Push na `main`, pull requests ou manualmente (aba *Actions*) | Compila em Release e roda todos os testes no Windows. Os resultados (`.trx`) ficam disponíveis como artefato da execução. |
+| `.github/workflows/release.yml` | Push de uma tag `vX.Y.Z` | Roda os testes, publica o app *self-contained* para `win-x64` (não precisa instalar o .NET), gera `BookmarkManager-vX.Y.Z-win-x64.zip` e cria a release com o `.zip` anexado e notas geradas a partir dos commits. |
+
+### Como gerar uma versão
+
+```powershell
+git switch main
+git pull
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Acompanhe na aba **Actions** do repositório; ao terminar, a versão aparece em **Releases**. O número da tag vira a versão do executável (`Propriedades > Detalhes` no Windows).
+
+- Se os testes falharem, a release **não** é criada. Corrija, apague a tag (`git tag -d v1.0.0` e `git push origin :refs/tags/v1.0.0`) e crie de novo.
+- O executável não tem assinatura digital: na primeira execução o Windows SmartScreen mostra um aviso (*Mais informações > Executar assim mesmo*).
 
 ## Arquitetura
 

@@ -1,0 +1,70 @@
+# Gera uma release ao enviar uma tag de versão:
+#   git tag v1.0.0
+#   git push origin v1.0.0
+# Compila, testa, publica o app (self-contained, win-x64), compacta e cria a
+# release no GitHub com o .zip anexado e as notas geradas a partir dos commits.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write   # necessário para criar a release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    env:
+      PROJETO: src/Bookmark.WinForms/Bookmark.WinForms.csproj
+      RUNTIME: win-x64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Versão a partir da tag
+        id: versao
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $versao = $tag.TrimStart('v')
+          "tag=$tag"       >> $env:GITHUB_OUTPUT
+          "versao=$versao" >> $env:GITHUB_OUTPUT
+
+      - name: Testar
+        run: dotnet test BookmarkManager.slnx --configuration Release
+
+      - name: Publicar aplicativo
+        run: >
+          dotnet publish ${{ env.PROJETO }}
+          --configuration Release
+          --runtime ${{ env.RUNTIME }}
+          --self-contained true
+          -p:Version=${{ steps.versao.outputs.versao }}
+          -p:DebugType=none
+          --output publish
+
+      - name: Compactar
+        id: zip
+        shell: pwsh
+        run: |
+          $zip = "BookmarkManager-${{ steps.versao.outputs.tag }}-${{ env.RUNTIME }}.zip"
+          Compress-Archive -Path publish/* -DestinationPath $zip
+          "arquivo=$zip" >> $env:GITHUB_OUTPUT
+
+      - name: Criar release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ steps.versao.outputs.tag }}"
+          "${{ steps.zip.outputs.arquivo }}"
+          --title "Bookmark Manager ${{ steps.versao.outputs.tag }}"
+          --generate-notes
+          --verify-tag
